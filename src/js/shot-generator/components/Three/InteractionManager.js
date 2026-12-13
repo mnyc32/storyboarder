@@ -296,7 +296,11 @@ const InteractionManager = connect(
                     }
                 
                     raycaster.current.setFromCamera({ x, y }, camera )
-                    let hits = raycaster.current.intersectObject(BonesHelper.getInstance())
+                    // Clicking the body drags the whole character.
+                    // Hold Option (Alt) while clicking to select an individual bone instead.
+                    let hits = event.altKey
+                      ? raycaster.current.intersectObject(BonesHelper.getInstance())
+                      : []
                     // select the bone
                     if (!isSelectedControlPoint && hits.length) {
                       selectObject(target.userData.id)
@@ -314,6 +318,34 @@ const InteractionManager = connect(
                 // additional click is on an existing selected object
                 selections.includes(target.userData.id)
               ) {
+                shouldDrag = true
+                blockObject(target.userData.id)
+              }
+            }
+
+            // Press-and-drag on an object that isn't selected yet:
+            // select it right away and start dragging, instead of needing
+            // one click to select and a second click to drag.
+            // (Shift-click still toggles multi-selection on release.)
+            if (
+              !shouldDrag &&
+              !isSelectedControlPoint &&
+              !event.shiftKey &&
+              target.userData.id &&
+              target.userData.type !== 'camera' &&
+              !selections.includes(target.userData.id) &&
+              !target.userData.locked &&
+              !target.userData.blocked
+            ) {
+              const sceneObjects = takeSceneObjects()
+              const object = sceneObjects[target.userData.id]
+              if (object) {
+                if (object.group && sceneObjects[object.group]) {
+                  selectObject([object.group, ...sceneObjects[object.group].children])
+                } else {
+                  selectObject(target.userData.id)
+                }
+                selectBone(null)
                 shouldDrag = true
                 blockObject(target.userData.id)
               }
