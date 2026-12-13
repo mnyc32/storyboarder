@@ -54,6 +54,18 @@ const getIntersectionTarget = intersect => {
     || intersect.object.parent.userData.type === 'image' || intersect.object.userData.type === 'light') {
     return intersect.object.parent
   }
+
+  // Fallback: a hit on some other part of a character or object (for example
+  // the bone overlay drawn on a selected character). Walk up to the scene
+  // object that owns it, so clicking anywhere on the body still grabs it.
+  let ancestor = intersect.object.parent
+  while (ancestor) {
+    if (ancestor.userData && ancestor.userData.id &&
+        ['character', 'object', 'image', 'light'].includes(ancestor.userData.type)) {
+      return ancestor
+    }
+    ancestor = ancestor.parent
+  }
 }
 
 const InteractionManager = connect(
@@ -165,6 +177,23 @@ const InteractionManager = connect(
         gpuPicker.setupScene((intersectables.current || []).filter(object => object.userData.type !== 'volume'))
         gpuPicker.controller.setPickingPosition(mousePosition.current.x, mousePosition.current.y)
         intersects = gpuPicker.pickWithCamera(camera, activeGL)
+        if (!intersects || intersects.length === 0) {
+          // Fallback: if the GPU picker finds nothing (it can miss on some
+          // GPUs/displays), do a regular raycast against the same objects,
+          // keeping only hits that resolve to something we can select.
+          raycaster.current.setFromCamera({ x: pointer.x, y: pointer.y }, camera)
+          const candidates = (intersectables.current || []).filter(object =>
+            object.userData.type !== 'volume' && object.userData.type !== 'camera')
+          intersects = raycaster.current.intersectObjects(candidates, true)
+            .filter(hit => !!getIntersectionTarget(hit))
+          if (intersects.length) intersects = [intersects[0]]
+        }
+        if (window.__sgDebugPicking) {
+          const hit = intersects && intersects[0]
+          console.log('[sg-pick]', hit
+            ? { type: hit.object.type, userType: hit.object.userData.type, target: (getIntersectionTarget(hit) || {}).userData }
+            : 'nothing')
+        }
         return intersects
     }  
 
