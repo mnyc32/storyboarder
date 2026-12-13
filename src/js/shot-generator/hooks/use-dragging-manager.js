@@ -2,8 +2,12 @@ import * as THREE from 'three'
 import React, { useCallback, useRef } from 'react'
 import { snapPosition, snapAngle } from '../utils/snapSettings'
 
-// meters; beyond this, a floor-drag point is treated as "at the horizon" and ignored
-const MAX_DRAG_DISTANCE = 60
+// How far an object moves toward/away from the camera per unit of vertical
+// mouse movement, relative to sideways movement. Depth feels sluggish at 1.0.
+const DEPTH_GAIN = 2.0
+const debugLog = (...args) => {
+  if (typeof window !== 'undefined' && window.__sgDebugPicking) console.log('[sg-dbg]', ...args)
+}
 
 const useDraggingManager = (useIcons) => {
     const raycaster = useRef()
@@ -15,6 +19,8 @@ const useDraggingManager = (useIcons) => {
     const prevMouse = useRef()
     const isCtrlPressed = useRef()
     const rawRotation = useRef()
+    // screen-space drag state (main 3D view)
+    const screenDrag = useRef(null)
     const prepareDrag = useCallback((target, { x, y, camera, scene, selections }) => {
       if (!raycaster.current) raycaster.current = new THREE.Raycaster()
       if (!plane.current) plane.current = new THREE.Plane()
@@ -30,11 +36,42 @@ const useDraggingManager = (useIcons) => {
         if ( target.userData.type === 'attachable' ) { 
           plane.current.setFromNormalAndCoplanarPoint( camera.getWorldDirection( plane.current.normal ), target.worldPosition() )
         } else {
-          // Drag along the floor (a horizontal plane at the object's height)
-          // instead of a plane facing the camera, so mouse movement maps
-          // predictably to moving the object around the room.
-          plane.current.setFromNormalAndCoplanarPoint( new THREE.Vector3(0, 1, 0), target.position )
+          plane.current.setFromNormalAndCoplanarPoint( camera.getWorldDirection( plane.current.normal ), target.position )
         }
+      }
+
+      // Main 3D view: move objects across the floor based on how far the mouse
+      // has moved on screen. Left/right moves sideways relative to the camera,
+      // up/down moves away/toward the camera. Unlike projecting onto the floor,
+      // this works even when the camera is at eye level and you grab a
+      // character above the horizon.
+      screenDrag.current = null
+      if (!useIcons && target.userData.type !== 'attachable') {
+        const forward = camera.getWorldDirection(new THREE.Vector3()).setY(0)
+        if (forward.lengthSq() < 0.04) {
+          // looking almost straight down: use the camera's "up" as forward
+          forward.copy(new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion)).setY(0)
+        }
+        forward.normalize()
+        const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize()
+        const targetWorld = new THREE.Vector3()
+        target.getWorldPosition(targetWorld)
+        const distance = Math.max(0.5, camera.position.distanceTo(targetWorld))
+        const halfHeight = distance * Math.tan(THREE.Math.degToRad((camera.fov || 50) / 2))
+        const startPositions = {}
+        for (let selection of selections) {
+          let object = scene.children[0].children.find(child => child.userData.id === selection)
+          if (object) startPositions[selection] = object.position.clone()
+        }
+        screenDrag.current = {
+          start: { x, y },
+          forward, right,
+          scaleX: halfHeight * (camera.aspect || 1),
+          scaleY: halfHeight * DEPTH_GAIN,
+          startPositions
+        }
+        prevMouse.current = { x, y }
+        debugLog('drag: screen-space prepared', 'distance', distance.toFixed(2))
       }
     
       for (let selection of selections) {
@@ -65,18 +102,41 @@ const useDraggingManager = (useIcons) => {
     
     const drag = useCallback((mouse, target, camera, selections, isRotation = false) => {
       if(!raycaster.current) {
-        if (typeof window !== 'undefined' && window.__sgDebugPicking) console.log('[sg-dbg] drag: not prepared')
+        debugLog('drag: not prepared')
+        return
+      }
+      if (screenDrag.current && target.userData.type !== 'attachable') {
+        const sd = screenDrag.current
+        const dx = mouse.x - sd.start.x
+        const dy = mouse.y - sd.start.y
+        const move = new THREE.Vector3()
+          .addScaledVector(sd.right, dx * sd.scaleX)
+          .addScaledVector(sd.forward, dy * sd.scaleY)
+        for (let selection of selections) {
+          let object = selectedObjects.current[selection]
+          let start = sd.startPositions[selection]
+          if (!object || !start || object.userData.locked || object.userData.blocked) continue
+          if (isRotation && object.userData.type === "character" && selections.length === 1) {
+            let delta = prevMouse.current.x - mouse.x
+            let rotationSpeed = Math.sign(delta) * ( THREE.Math.DEG2RAD * (Math.abs(delta) * 180))
+            rawRotation.current = (rawRotation.current == null ? object.rotation.y : rawRotation.current) - rotationSpeed
+            let newRotation = snapAngle(rawRotation.current)
+            objectChanges.current[selection] = { rotation: newRotation }
+            object.rotation.y = newRotation
+            object.updateMatrixWorld(true)
+            prevMouse.current = mouse
+          } else {
+            let x = snapPosition(start.x + move.x)
+            let z = snapPosition(start.z + move.z)
+            object.position.set(x, object.position.y, z)
+            objectChanges.current[selection] = { x, y: z }
+          }
+          isCtrlPressed.current = isRotation
+        }
         return
       }
       raycaster.current.setFromCamera( mouse, camera )
       if ( raycaster.current.ray.intersectPlane( plane.current, intersection.current ) ) {
-        // Ignore points far toward the horizon, so a small mouse move
-        // near the horizon can't fling an object hundreds of meters away
-        if (!useIcons && target.userData.type !== 'attachable' &&
-            intersection.current.distanceTo(raycaster.current.ray.origin) > MAX_DRAG_DISTANCE) {
-          if (typeof window !== 'undefined' && window.__sgDebugPicking) console.log('[sg-dbg] drag: beyond max distance')
-          return
-        }
         // Calculates new attachable position
         // Attachable is in no need of switching Y and Z cause they are already in bone space
         // And bone space is in character space which is already got Y and Z switched
@@ -142,6 +202,7 @@ const useDraggingManager = (useIcons) => {
       selectedObjects.current = null
       objectChanges.current = null
       offsets.current = null
+      screenDrag.current = null
     }, [])
 
     return { prepareDrag, drag, updateStore, endDrag }
