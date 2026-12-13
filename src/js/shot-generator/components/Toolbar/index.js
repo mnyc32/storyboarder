@@ -1,5 +1,6 @@
 import { connect } from 'react-redux'
-import React, { useMemo, useRef, useCallback, useEffect }  from 'react'
+import React, { useMemo, useRef, useCallback, useEffect, useState }  from 'react'
+import { snapSettings, setSnapEnabled, onSnapChange } from '../../utils/snapSettings'
 import {
   // action creators
   selectObject,
@@ -241,6 +242,16 @@ const Toolbar = connect(
     const volumeTooltipEvents = useTooltip(t("shot-generator.toolbar.volume.tooltip.title"), t("shot-generator.toolbar.volume.tooltip.description"), null, "bottom center")
     const imageTooltipEvents = useTooltip(t("shot-generator.toolbar.image.tooltip.title"), t("shot-generator.toolbar.image.tooltip.description"), null, "bottom center")
 
+    const [isSnapEnabled, setIsSnapEnabled] = useState(snapSettings.enabled)
+    useEffect(() => onSnapChange(setIsSnapEnabled), [])
+    const onSnapClick = useCallback(() => setSnapEnabled(!snapSettings.enabled), [])
+    const snapTooltipEvents = useTooltip(
+      "Snap",
+      "When on, dragged objects snap to a 25cm grid and Ctrl-drag turns characters in 15° steps.",
+      null,
+      "bottom center"
+    )
+
     const vrTooltipEvents = useTooltip(t("shot-generator.toolbar.open-in-vr.tooltip.title"), t("shot-generator.toolbar.open-in-vr.tooltip.description"), null, "bottom center")
 
     const saveTooltipEvents = useTooltip(t("shot-generator.toolbar.save-to-board.tooltip.title"), t("shot-generator.toolbar.save-to-board.tooltip.description"), null, "bottom center")
@@ -284,6 +295,12 @@ const Toolbar = connect(
              {...imageTooltipEvents}>
             <Icon src="icon-toolbar-image"/>
             <span>{t("shot-generator.toolbar.image.title")}</span>
+          </a>
+          <a href="#"
+             className={isSnapEnabled ? 'active' : null}
+             onClick={preventDefault(onSnapClick)}
+             {...snapTooltipEvents}>
+            <span>{isSnapEnabled ? 'Snap: On' : 'Snap: Off'}</span>
           </a>
         </div>
         <div className="toolbar__board-actions row">

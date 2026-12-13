@@ -7,6 +7,7 @@ import {initialState} from '../../../../shared/reducers/shot-generator'
 import CharacterPresetEditor from '../CharacterPresetEditor'
 import BoneInspector from '../BoneInspector'
 import ModelLoader from '../../../../services/model-loader'
+import FaceButtons from './FaceButtons'
 import { useTranslation } from 'react-i18next'
 const MORPH_TARGET_LABELS = {
   'mesomorphic': 'muscular',
@@ -140,6 +141,7 @@ const CharacterInspector = React.memo(({updateObject, sceneObject, selectedBone,
           {t("shot-generator.inspector.character.drop-character")}
           </div>
         </div>
+        <FaceButtons sceneObject={sceneObject} />
       </div>
 
       <div className="inspector-offset-row">

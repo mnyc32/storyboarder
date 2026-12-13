@@ -1,5 +1,9 @@
 import * as THREE from 'three'
 import React, { useCallback, useRef } from 'react'
+import { snapPosition, snapAngle } from '../utils/snapSettings'
+
+// meters; beyond this, a floor-drag point is treated as "at the horizon" and ignored
+const MAX_DRAG_DISTANCE = 60
 
 const useDraggingManager = (useIcons) => {
     const raycaster = useRef()
@@ -10,11 +14,13 @@ const useDraggingManager = (useIcons) => {
     const offsets = useRef()
     const prevMouse = useRef()
     const isCtrlPressed = useRef()
+    const rawRotation = useRef()
     const prepareDrag = useCallback((target, { x, y, camera, scene, selections }) => {
       if (!raycaster.current) raycaster.current = new THREE.Raycaster()
       if (!plane.current) plane.current = new THREE.Plane()
       if (!intersection.current) intersection.current = new THREE.Vector3()
       offsets.current = []
+      rawRotation.current = null
       selectedObjects.current = {}
       objectChanges.current = {}
       raycaster.current.setFromCamera({ x, y }, camera )
@@ -24,7 +30,10 @@ const useDraggingManager = (useIcons) => {
         if ( target.userData.type === 'attachable' ) { 
           plane.current.setFromNormalAndCoplanarPoint( camera.getWorldDirection( plane.current.normal ), target.worldPosition() )
         } else {
-          plane.current.setFromNormalAndCoplanarPoint( camera.getWorldDirection( plane.current.normal ), target.position )
+          // Drag along the floor (a horizontal plane at the object's height)
+          // instead of a plane facing the camera, so mouse movement maps
+          // predictably to moving the object around the room.
+          plane.current.setFromNormalAndCoplanarPoint( new THREE.Vector3(0, 1, 0), target.position )
         }
       }
     
@@ -58,6 +67,12 @@ const useDraggingManager = (useIcons) => {
       if(!raycaster.current) return
       raycaster.current.setFromCamera( mouse, camera )
       if ( raycaster.current.ray.intersectPlane( plane.current, intersection.current ) ) {
+        // Ignore points far toward the horizon, so a small mouse move
+        // near the horizon can't fling an object hundreds of meters away
+        if (!useIcons && target.userData.type !== 'attachable' &&
+            intersection.current.distanceTo(raycaster.current.ray.origin) > MAX_DRAG_DISTANCE) {
+          return
+        }
         // Calculates new attachable position
         // Attachable is in no need of switching Y and Z cause they are already in bone space
         // And bone space is in character space which is already got Y and Z switched
@@ -81,11 +96,14 @@ const useDraggingManager = (useIcons) => {
               if (!target || target.userData.locked || target.userData.blocked) continue
 
               let { x, z } = intersection.current.clone().sub( offsets.current[selection] ).setY(0)
+              x = snapPosition(x)
+              z = snapPosition(z)
               if(isRotation && target.userData.type === "character" && selections.length === 1) {
                 let delta = prevMouse.current.x - mouse.x 
                 let direction = -1
                 let rotationSpeed = Math.sign(delta) * ( THREE.Math.DEG2RAD * (Math.abs(delta) * 180))
-                let newRotation = target.rotation.y + ((rotationSpeed) * direction)
+                rawRotation.current = (rawRotation.current == null ? target.rotation.y : rawRotation.current) + ((rotationSpeed) * direction)
+                let newRotation = snapAngle(rawRotation.current)
                 objectChanges.current[selection] = { rotation: newRotation }
                 target.rotation.y = newRotation
                 target.updateMatrixWorld(true)

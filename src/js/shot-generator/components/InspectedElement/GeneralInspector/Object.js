@@ -3,6 +3,7 @@ import React, {useCallback} from 'react'
 import {Math as _Math} from 'three'
 import {formatters, NumberSlider, transforms, textFormatters, textConstraints} from '../../NumberSlider'
 import ColorSelect from '../../ColorSelect'
+import FaceButtons from './FaceButtons'
 import { useTranslation } from 'react-i18next'
 const ObjectInspector = React.memo(({updateObject, sceneObject}) => {
   const {id, ...props} = sceneObject
@@ -76,6 +77,7 @@ const ObjectInspector = React.memo(({updateObject, sceneObject}) => {
         {t("shot-generator.inspector.object.drop-object")}
         </div>
       </div>
+        <FaceButtons sceneObject={sceneObject} />
     </React.Fragment>
   )
 })

@@ -4,9 +4,6 @@ import * as THREE from 'three'
 import { useTranslation } from 'react-i18next'
 const remote = require('@electron/remote')
 
-import { machineIdSync } from 'node-machine-id'
-import pkg from '../../../../../../package.json'
-import request from 'request'
 import {
   updateObject,
   createPosePreset,
@@ -28,6 +25,8 @@ import { filepathFor } from '../../../utils/filepathFor'
 import deepEqualSelector from './../../../../utils/deepEqualSelector'
 import PosePresetInspectorItem from './PosePresetInspectorItem'
 import SearchList from '../../SearchList/index.js'
+import { POSE_CATEGORIES, poseMatchesCategory } from './poseCategories'
+import { POSE_NUM_COLS, POSE_ITEM_HEIGHT } from './PosePresetInspectorItem'
 import Grid from '../../Grid'
 import Scrollable from '../../Scrollable';
 import { useAsset } from '../../../hooks/use-assets-manager'
@@ -76,6 +75,7 @@ React.memo(({
   
   const [results, setResult] = useState([])
   const [isModalShown, showModal] = useState(false)
+  const [category, setCategory] = useState('all')
   const newPresetName = useRef('')
   const newGeneratedId = useRef()
 
@@ -137,17 +137,7 @@ React.memo(({
         // add it to state
         createPosePreset(newPreset)
 
-        // save to server
-        // for pose harvesting (maybe abstract this later?)
-        request.post('https://storyboarders.com/api/create_pose', {
-          form: {
-            name: name,
-            json: JSON.stringify(skeleton),
-            model_type: model,
-            storyboarder_version: pkg.version,
-            machine_id: machineIdSync()
-          }
-        })
+        // (removed: uploading custom poses and a machine id to storyboarders.com)
 
         undoGroupStart()
         // select the preset in the list
@@ -248,6 +238,11 @@ React.memo(({
     deletePosePreset(data.id)
   }
 
+  const visibleResults = useMemo(
+    () => results.filter(pose => poseMatchesCategory(pose, category)),
+    [results, category]
+  )
+
   return (
     <React.Fragment>
     <Modal visible={ isModalShown } onClose={() => showModal(false)}>
@@ -285,10 +280,21 @@ React.memo(({
       <div className="mirror_button__wrapper">
         <div className="mirror_button" onPointerDown={ mirrorSkeleton }>{t('shot-generator.inspector.pose-preset.mirror-pose')}</div>
       </div>
+      <div className="pose-categories">
+        { POSE_CATEGORIES.map(c => (
+          <div
+            key={ c.id }
+            className={ c.id === category ? 'pose-category pose-category--active' : 'pose-category' }
+            onPointerDown={ () => setCategory(c.id) }>
+            { c.label }
+          </div>
+        )) }
+      </div>
       <Scrollable>
        <Grid
+          key={ category + ':' + visibleResults.length }
           itemData={{
-            presets: results,
+            presets: visibleResults,
 
             id: id,
             posePresetId: getPosePresetId(),
@@ -302,9 +308,9 @@ React.memo(({
             onRemoval
           }}
           Component={PosePresetInspectorItem}
-          elements={results}
-          numCols={NUM_COLS}
-          itemHeight={ITEM_HEIGHT}
+          elements={visibleResults}
+          numCols={POSE_NUM_COLS}
+          itemHeight={POSE_ITEM_HEIGHT}
        />
       </Scrollable>
     </div> 

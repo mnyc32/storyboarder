@@ -13,6 +13,13 @@ import {patchMaterial} from '../../../helpers/outlineMaterial'
 import RemovableItem from '../RemovableItem/RemovableItem'
 import defaultPosePresets from '../../../../shared/reducers/shot-generator-presets/poses.json'
 let defaultArray = Object.values(defaultPosePresets)
+// Poses get bigger thumbnails than other inspector grids: 3 columns instead of 4.
+// Thumbnails are rendered at 136x200, so this size stays sharp.
+const POSE_NUM_COLS = 3
+const POSE_IMAGE_WIDTH = 92
+const POSE_IMAGE_HEIGHT = 135
+const POSE_ITEM_HEIGHT = POSE_IMAGE_HEIGHT + 36
+
 const isDefaultPreset = (id) => {
   return defaultArray.find(image => image.id === id)
 } 
@@ -152,17 +159,18 @@ const PosePresetsEditorItem = React.memo(({ style, id, posePresetId, data : pres
       onRemoval= { onRemoval }
       data={ preset }
       isRemovable={ !isDefaultPreset(preset.id) }> 
-      <div style={{ width: IMAGE_WIDTH, height: IMAGE_HEIGHT }}>
+      <div className="pose-thumbnail" style={{ width: POSE_IMAGE_WIDTH, height: POSE_IMAGE_HEIGHT }}>
         <Image src={ src } className="thumbnail"/>
       </div>
       <div className="thumbnail-search__name"
         style={{
-          width: ITEM_WIDTH ,
-          height: ITEM_HEIGHT - IMAGE_HEIGHT - GUTTER_SIZE
+          width: POSE_IMAGE_WIDTH,
+          height: POSE_ITEM_HEIGHT - POSE_IMAGE_HEIGHT - GUTTER_SIZE
         }}>
       { preset.name }
       </div>
     </RemovableItem>
 })
 
+export { POSE_NUM_COLS, POSE_ITEM_HEIGHT }
 export default PosePresetsEditorItem
