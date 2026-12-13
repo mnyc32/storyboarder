@@ -1,6 +1,8 @@
 # Notes for Developers
 
-Tested with node v6.1.0.
+Requires Node 16 (tested with v16.20.2, see `.tool-versions`). Newer Node versions will refuse to install.
+
+`electron-builder` is installed as a dev dependency, so no global install is needed.
 
 ## Developing
 
@@ -38,7 +40,6 @@ To compile only (Shot Generator, Shot Explorer, and Shot Generator XR)
 
 To compile and build Storyboarder.app:
 
-    $ sudo npm install -g electron-builder
     $ npm run dist:mac    # Mac only
     $ npm run dist:win    # Windows only
     $ npm run dist:linux  # Linux only
