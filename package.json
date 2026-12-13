@@ -137,7 +137,8 @@
     },
     "appImage": {
       "license": "build/license_en.txt"
-    }
+    },
+    "npmRebuild": false
   },
   "browserslist": [
     "last 1 Chrome version"
