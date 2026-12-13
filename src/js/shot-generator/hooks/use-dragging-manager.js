@@ -64,13 +64,17 @@ const useDraggingManager = (useIcons) => {
     }, [plane.current, raycaster.current, intersection.current])
     
     const drag = useCallback((mouse, target, camera, selections, isRotation = false) => {
-      if(!raycaster.current) return
+      if(!raycaster.current) {
+        if (typeof window !== 'undefined' && window.__sgDebugPicking) console.log('[sg-dbg] drag: not prepared')
+        return
+      }
       raycaster.current.setFromCamera( mouse, camera )
       if ( raycaster.current.ray.intersectPlane( plane.current, intersection.current ) ) {
         // Ignore points far toward the horizon, so a small mouse move
         // near the horizon can't fling an object hundreds of meters away
         if (!useIcons && target.userData.type !== 'attachable' &&
             intersection.current.distanceTo(raycaster.current.ray.origin) > MAX_DRAG_DISTANCE) {
+          if (typeof window !== 'undefined' && window.__sgDebugPicking) console.log('[sg-dbg] drag: beyond max distance')
           return
         }
         // Calculates new attachable position

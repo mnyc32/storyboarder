@@ -27,6 +27,11 @@ import BonesHelper from '../../../xr/src/three/BonesHelper'
 import throttle from 'lodash.throttle'
 import CameraControlsComponent from './CameraControlsComponet'
 
+const sgDebug = (...args) => {
+  if (typeof window !== 'undefined' && window.__sgDebugPicking) console.log('[sg-dbg]', ...args)
+}
+const describe = o => o ? `${o.type}/${o.userData && o.userData.type}/${o.userData && o.userData.id}/${o.name}` : 'none'
+
 const getIntersectionTarget = intersect => {
   // character
   if (intersect.object.userData.type === 'hitter' ) {
@@ -168,6 +173,7 @@ const InteractionManager = connect(
         //Check helpers intersection first
         let intersects = raycaster.current.intersectObject(SGIkHelper.getInstance())
         if(intersects.length > 0) {
+          sgDebug('ik-hit', intersects.map(h => describe(h.object) + '@' + h.distance.toFixed(2)).join(' | '))
           return intersects
         }
         x = mousePosition.current.x
@@ -191,7 +197,7 @@ const InteractionManager = connect(
         if (window.__sgDebugPicking) {
           const hit = intersects && intersects[0]
           console.log('[sg-pick]', hit
-            ? { type: hit.object.type, userType: hit.object.userData.type, target: (getIntersectionTarget(hit) || {}).userData }
+            ? describe(hit.object) + ' -> ' + describe(getIntersectionTarget(hit))
             : 'nothing')
         }
         return intersects
@@ -250,6 +256,7 @@ const InteractionManager = connect(
             }
 
             target = getIntersectionTarget(intersects[0])
+            sgDebug('down', describe(intersects[0].object), '->', describe(target), 'selections', JSON.stringify(selections))
             if(!target) return
             if(target.userData && target.userData.type === 'attachable') {
               selectAttachable({ id: target.userData.id, bindId: target.userData.bindedId })
@@ -381,6 +388,7 @@ const InteractionManager = connect(
             }
               selectBone(null)
               setLastDownId(target.userData.id)
+            sgDebug('down-decision', describe(target), 'shouldDrag', shouldDrag, 'controlPoint', isSelectedControlPoint)
             if (shouldDrag) {
 
               setDragTarget({ target, x, y, isObjectControl: target.isRotated })
@@ -400,11 +408,14 @@ const InteractionManager = connect(
       const selections = takeSelections()
 
       const { x, y } = mouse(event)
+      if (dragTarget && dragTarget.isObjectControl) sgDebug('move-objectControl', describe(dragTarget.target))
       if (dragTarget && !dragTarget.isObjectControl) {
         if(dragTarget.target.userData.type === 'character') {
           let ikRig = SGIkHelper.getInstance().ragDoll;
           if(!ikRig || !ikRig.isEnabledIk && !ikRig.hipsMoving && !ikRig.hipsMouseDown) {
             drag({ x, y }, dragTarget.target, camera, selections, event.ctrlKey)
+          } else {
+            sgDebug('move-blocked-by-ik', 'isEnabledIk', ikRig.isEnabledIk, 'hipsMoving', ikRig.hipsMoving, 'hipsMouseDown', ikRig.hipsMouseDown)
           }
         }
         else {
